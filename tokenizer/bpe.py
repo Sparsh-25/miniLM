@@ -1,5 +1,6 @@
 import regex as re
-from collections import Counter
+from collections import Counter, defaultdict
+import time
 
 def merge(word, pair): # merge_word((b'h', b'u', b'g', b's'), (b'u', b'g'))   # (b'h', b'ug', b's')
     res=[]
@@ -15,10 +16,13 @@ def merge(word, pair): # merge_word((b'h', b'u', b'g', b's'), (b'u', b'g'))   # 
             i+=1
     return tuple(res)
 
+
+
+
 def BPE_train(input_path, vocab_size, special_tokens):
     with open(input_path, "r",encoding="utf-8") as f:
         text = f.read()
-
+    time_pretokenization_start = time.perf_counter()
     vocab = {k: bytes([k]) for k in range(256)}
     for tok in special_tokens:
         vocab[len(vocab)] = tok.encode("utf-8")
@@ -35,54 +39,54 @@ def BPE_train(input_path, vocab_size, special_tokens):
     for part in parts:
         for match in re.finditer(PAT, part):
             word_bytes = tuple((bytes([x])) for x in match.group().encode("utf-8"))
-            # print(word_bytes) # example (b' ', b'h', b'u', b'g')
             word_counts[word_bytes] += 1
-    print(word_counts) #Counter({(b' ', b'h', b'u', b'g'): 4, (b' ', b'b', b'u', b'g'): 4, (b' ', b'h', b'u', b'g', b's'): 2, (b'h', b'u', b'g'): 1})
-
-    # pair_counts = Counter()
-
-    # for word, count in word_counts.items():
-    #     for pair in zip(word, word[1:]):
-    #         pair_counts[pair] += count
-
-    # test = Counter({(b'a', b'b'): 9, (b'x', b'y'): 3, (b'c', b'd'): 9})
-
-    # best_pair = max(pair_counts, key=lambda pair: (pair_counts[pair], pair))
-
-    #Merge Test
-    # print(merge((b'h', b'u', b'g', b's'), (b'u', b'g')))   # (b'h', b'ug', b's')
-    # print(merge((b'h', b'u', b'g'), (b'u', b'g')))         # (b'h', b'ug')
-    # print(merge((b'a', b'a', b'a'), (b'a', b'a')))         # (b'aa', b'a')
-
+    print(f"pre tokenization time : {time.perf_counter()-time_pretokenization_start}")
 
 
     merges = []
 
+    pair_counts = Counter()
+    pair_to_words = defaultdict(set)
+    
+    for word, count in word_counts.items():
+        for pair in zip(word, word[1:]):
+            pair_counts[pair] += count
+            pair_to_words[pair].add(word)
+
+
+    merging_time_start = time.perf_counter()
     while len(vocab) < vocab_size:
-
-        pair_counts = Counter()
-
-        for word, count in word_counts.items():
-            for pair in zip(word, word[1:]):
-                pair_counts[pair] += count
 
         if not pair_counts:
             break
 
         best_pair= max(pair_counts, key= lambda pair: (pair_counts[pair], pair))
-        new_word_counts = Counter()
+            
 
-        for word, count in word_counts.items():
-            new_word = merge(word, best_pair)
-            new_word_counts[new_word] += count
 
-        word_counts = new_word_counts
+
+        for w in list(pair_to_words[best_pair]):
+            new_word = merge(w, best_pair)
+            if new_word != w:
+                count = word_counts[w]
+                for pair in zip(w, w[1:]):
+                    pair_counts[pair] -= count
+                    if w in pair_to_words[pair]:
+                        pair_to_words[pair].remove(w)
+                for pair in zip(new_word, new_word[1:]): 
+                    pair_counts[pair] += count
+                    pair_to_words[pair].add(new_word)
+                    
+                del word_counts[w]
+                word_counts[new_word] += count
+                
+
+
         
         merges.append(best_pair)
 
         vocab[len(vocab)] = best_pair[0]+best_pair[1]
-
+    print(f"merging time: {time.perf_counter() - merging_time_start}")
     return vocab, merges
 
-vocab, merges = BPE_train("/Users/Antino/Desktop/miniLM/tokenizer/test.txt", 261, ["<|endoftext|>"])
-print(merges)
+vocab, merges = BPE_train("/Users/Antino/Desktop/miniLM/data/TinyStoriesV2-GPT4-valid.txt",500, ["<|endoftext|>"])
