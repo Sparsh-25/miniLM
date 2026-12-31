@@ -2,6 +2,7 @@ import regex as re
 from collections import Counter, defaultdict
 import time
 from multiprocessing import Pool
+import pickle
 
 import os
 from typing import BinaryIO
@@ -114,7 +115,7 @@ def BPE_train(input_path, vocab_size, special_tokens):
     chunks = []
     with Pool(processes=4) as pool:
         with open(input_path, "rb") as f:
-                        num_processes = 4
+                        num_processes = 8
                         boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
         for start, end in zip(boundaries[:-1], boundaries[1:]):
             chunk=[]
@@ -175,5 +176,20 @@ def BPE_train(input_path, vocab_size, special_tokens):
     return vocab, merges
 
 
-if __name__=="__main__":
-    vocab, merges = BPE_train("/Users/Antino/Desktop/miniLM/data/TinyStoriesV2-GPT4-valid.txt",500, ["<|endoftext|>"])
+if __name__ == "__main__":
+    vocab, merges = BPE_train(
+        "/Users/Antino/Desktop/miniLM/data/TinyStoriesV2-GPT4-train.txt",
+        10000,
+        ["<|endoftext|>"],
+    )
+
+    out_dir = "/Users/Antino/Desktop/miniLM/tokenizer/output"
+    os.makedirs(out_dir, exist_ok=True)
+
+    with open(os.path.join(out_dir, "tinystories_vocab.pkl"), "wb") as f:
+        pickle.dump(vocab, f)
+    with open(os.path.join(out_dir, "tinystories_merges.pkl"), "wb") as f:
+        pickle.dump(merges, f)
+
+    longest = max(vocab.values(), key=len)
+    print(f"longest token: {longest} ({len(longest)} bytes)")
